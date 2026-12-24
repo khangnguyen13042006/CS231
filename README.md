@@ -6,9 +6,9 @@ một file cấu hình, cùng cách chia dữ liệu và cùng cách tính metri
 
 | Thành viên | Hướng | Notebook |
 |---|---|---|
-| Thành viên 1 | Đặc trưng HSV + HOG → StandardScaler → **k-NN** | [notebooks/1_knn_hsv_hog.ipynb](notebooks/1_knn_hsv_hog.ipynb) |
-| Thành viên 2 | Đặc trưng HSV + HOG → **Random Forest** | [notebooks/2_random_forest_hsv_hog.ipynb](notebooks/2_random_forest_hsv_hog.ipynb) |
-| Thành viên 3 | CNN **YOLO26n-cls** fine-tune | [notebooks/3_yolo26n_cls.ipynb](notebooks/3_yolo26n_cls.ipynb) |
+| Trần Nam Khánh | Đặc trưng HSV + HOG → StandardScaler → **k-NN** | [notebooks/1_knn_hsv_hog.ipynb](notebooks/1_knn_hsv_hog.ipynb) |
+| Nguyễn Đỗ Hoàng Khang | Đặc trưng HSV + HOG → **Random Forest** | [notebooks/2_random_forest_hsv_hog.ipynb](notebooks/2_random_forest_hsv_hog.ipynb) |
+| Nguyễn Duy Thành | CNN **YOLO26n-cls** fine-tune | [notebooks/3_yolo26n_cls.ipynb](notebooks/3_yolo26n_cls.ipynb) |
 
 ## Kết quả
 
