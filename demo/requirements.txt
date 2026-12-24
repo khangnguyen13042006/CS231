@@ -1,0 +1,7 @@
+flask>=3.0
+numpy
+opencv-python
+scikit-image
+scikit-learn==1.6.1  # phiên bản đã kiểm chứng nạp được 2 file .pkl
+pyyaml
+ultralytics>=8.4.0  # chỉ cần cho YOLO; tự kéo theo torch

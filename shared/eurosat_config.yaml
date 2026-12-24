@@ -1,0 +1,114 @@
+# ==============================================================================
+# CẤU HÌNH DUY NHẤT CHO CẢ 3 PIPELINE PHÂN LOẠI ẢNH EUROSAT (KAGGLE)
+# ==============================================================================
+# Cả 3 thành viên dùng chung ĐÚNG 1 file cấu hình này (kèm eurosat_common.py):
+#   1. knn_hsv_hog : Thành viên 1 - Đặc trưng HSV + HOG + k-NN (CPU Kaggle)
+#   2. rf_hsv_hog  : Thành viên 2 - Đặc trưng HSV + HOG + Random Forest (CPU Kaggle)
+#   3. yolo_cls    : Thành viên 3 - Mạng CNN YOLO26-cls (GPU Kaggle)
+#
+# Nguyên tắc công bằng tuyệt đối:
+#   - Cùng data.root (1 dataset EuroSAT RGB duy nhất trên Kaggle)
+#   - Cùng seed: 42 + thuật toán chia tất định -> sinh cùng một mã split_hash
+#   - Cùng bộ metric chuẩn (macro_f1 làm chuẩn xếp hạng chính)
+# ==============================================================================
+
+project:
+  name: eurosat_cv_intro
+  seed: 24521625                     # Hạt giống ngẫu nhiên chung (không tự ý đổi)
+
+data:
+  root: "/kaggle/input/datasets/apollo2506/eurosat-dataset"                     # TODO: Điền đường dẫn dataset EuroSAT trên Kaggle (vd: "/kaggle/input/eurosat-dataset/EuroSAT")
+  image_extensions:
+    - ".jpg"
+    - ".jpeg"
+    - ".png"
+    - ".tif"
+    - ".tiff"
+  image_size: 64               # Kích thước ảnh gốc EuroSAT (64x64 pixel)
+  classes:                     # Thứ tự chuẩn 10 lớp (A-Z) dùng chung cho mọi nhãn, xác suất và ma trận nhầm lẫn
+    - AnnualCrop
+    - Forest
+    - HerbaceousVegetation
+    - Highway
+    - Industrial
+    - Pasture
+    - PermanentCrop
+    - Residential
+    - River
+    - SeaLake
+
+split:
+  ratios:
+    train: 0.70                # 70% để huấn luyện
+    val: 0.15                  # 15% để chỉnh tham số / dừng sớm
+    test: 0.15                 # 15% cố định làm tập đánh giá cuối cùng cho cả 3 người
+  stratified: true             # Chia phân tầng giữ nguyên tỷ lệ từng lớp
+
+output:
+  root: "/kaggle/working/outputs"  # Kaggle /kaggle/input chỉ đọc, luôn ghi kết quả ra /kaggle/working
+  predictions_file: predictions.csv
+  metrics_file: metrics.json
+  run_info_file: run_info.json
+  confusion_matrix_file: confusion_matrix.png
+  comparison_dir: comparison
+
+evaluation:
+  eval_split: test             # Cả 3 pipeline bắt buộc đánh giá trên tập test
+  primary_metric: macro_f1     # Metric chính: công bằng giữa 10 lớp dù số lượng ảnh mỗi lớp hơi lệch (2000-3000)
+  metrics:
+    - accuracy                 # Tỷ lệ đoán đúng tổng thể (dễ giải thích)
+    - macro_precision          # Precision trung bình cộng 10 lớp
+    - macro_recall             # Recall trung bình cộng 10 lớp (= Balanced Accuracy)
+    - macro_f1                 # F1 trung bình cộng 10 lớp
+    - weighted_f1              # F1 trung bình có trọng số theo số lượng ảnh mỗi lớp
+    - top2_accuracy            # Tỷ lệ nhãn đúng nằm trong top-2 dự đoán cao nhất
+  efficiency:
+    - train_time_s             # Thời gian huấn luyện (giây)
+    - inference_ms_per_image   # Thời gian dự đoán trung bình mỗi ảnh test (ms, tính end-to-end)
+    - model_size_mb            # Dung lượng file model sau khi lưu (MB) - luôn kèm tên thiết bị CPU/GPU
+
+features:
+  # Cấu hình trích đặc trưng DÙNG CHUNG cho thành viên 1 (k-NN) và thành viên 2 (Random Forest)
+  hsv:
+    bins: [16, 16, 16]         # 16 khoảng mỗi kênh H, S, V -> 48 chiều
+    ranges:
+      - [0, 180]               # Kênh Hue trong OpenCV có dải [0, 180)
+      - [0, 256]               # Kênh Saturation [0, 256)
+      - [0, 256]               # Kênh Value [0, 256)
+    normalize: true            # Chuẩn hóa histogram theo tổng (= 1)
+  hog:
+    orientations: 9            # 9 hướng cạnh
+    pixels_per_cell: [16, 16]  # Chia ảnh 64x64 thành lưới 4x4 ô
+    cells_per_block: [2, 2]    # Gom cụm 2x2 ô -> 3*3*2*2*9 = 324 chiều
+    block_norm: L2-Hys
+  scaler: standard             # Fit StandardScaler trên train rồi transform val/test (quan trọng cho k-NN)
+
+pipelines:
+  knn_hsv_hog:
+    output_subdir: knn_hsv_hog
+    params:
+      n_neighbors: 5
+      weights: uniform
+      metric: euclidean
+
+  rf_hsv_hog:
+    output_subdir: rf_hsv_hog
+    params:
+      n_estimators: 200
+      max_depth: null
+      n_jobs: -1
+
+  yolo_cls:
+    output_subdir: yolo_cls
+    params:
+      model: yolo26n-cls.pt    # YOLO26 nano phân loại mới nhất của Ultralytics (fallback nếu cần: yolo11n-cls.pt)
+      min_ultralytics_version: "8.4.0"
+      imgsz: 224               # Độ phân giải pretrain chuẩn (ảnh gốc 64x64 tự phóng to bên trong; có thể đổi 64 nếu muốn nhanh hơn)
+      epochs: 30
+      batch: 128
+      patience: 10             # Dừng sớm nếu tập val không cải thiện sau 10 epoch
+      device: 0                # Chọn 1 GPU (tránh lỗi DDP khi Kaggle cấp GPU T4 x2)
+      workers: 4
+      fliplr: 0.5              # Lật trái-phải ngẫu nhiên (phù hợp ảnh vệ tinh)
+      flipud: 0.5              # Lật trên-dưới ngẫu nhiên (ảnh vệ tinh nhìn thẳng từ trên xuống)
+      pretrained: true

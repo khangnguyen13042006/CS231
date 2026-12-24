@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EuroSAT – Demo phân loại ảnh vệ tinh</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --bg: #f4f6f8; --card: #fff; --ink: #1d2430; --muted: #667085; --line: #e4e7ec;
+    --accent: #1f5fbf; --knn: #d9822b; --rf: #2f9e63; --yolo: #3b6fd8;
+    --ok: #12805c; --warn: #b54708; --bad: #c0362c;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+         background: var(--bg); color: var(--ink); line-height: 1.45; }
+  header { background: #13294b; color: #fff; padding: 22px 0; }
+  header h1 { margin: 0; font-size: 22px; font-weight: 650; }
+  header p { margin: 4px 0 0; opacity: .8; font-size: 14px; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+  main { padding: 22px 0 40px; display: grid; gap: 18px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+  .card h2 { margin: 0 0 14px; font-size: 17px; font-weight: 650; }
+  .card h2 .step { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
+                   background: var(--accent); color: #fff; font-size: 13px; margin-right: 8px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 860px) { .grid2 { grid-template-columns: 1fr; } }
+
+  /* Upload */
+  .drop { border: 2px dashed #c3cad5; border-radius: 10px; padding: 18px; text-align: center; cursor: pointer;
+          transition: .15s; min-height: 190px; display: grid; place-items: center; }
+  .drop.drag { border-color: var(--accent); background: #eef4ff; }
+  .drop input { display: none; }
+  .drop .hint { color: var(--muted); font-size: 14px; }
+  .previews { display: flex; gap: 14px; align-items: flex-end; flex-wrap: wrap; justify-content: center; }
+  .previews figure { margin: 0; text-align: center; }
+  .previews img { display: block; border-radius: 6px; border: 1px solid var(--line); }
+  #imgOrig { max-width: 240px; max-height: 200px; }
+  #img64 { width: 128px; height: 128px; image-rendering: pixelated; }
+  figcaption { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .opt { margin-top: 12px; font-size: 14px; display: flex; gap: 8px; align-items: center; }
+
+  /* Model picker */
+  .models { display: grid; gap: 10px; }
+  .mopt { display: flex; gap: 12px; align-items: center; border: 1.5px solid var(--line); border-radius: 10px;
+          padding: 12px 14px; cursor: pointer; transition: .15s; }
+  .mopt:hover { border-color: #b7c3d6; }
+  .mopt.sel { border-color: var(--accent); background: #f3f7ff; }
+  .mopt.off { opacity: .55; cursor: not-allowed; }
+  .mopt input { display: none; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+  .mopt .t { font-weight: 600; }
+  .mopt .d { font-size: 13px; color: var(--muted); }
+  .badge { margin-left: auto; font-size: 12px; padding: 2px 8px; border-radius: 99px; white-space: nowrap; }
+  .badge.ok { background: #e7f6ee; color: var(--ok); }
+  .badge.no { background: #fdecea; color: var(--bad); }
+  .btns { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+  button { font: inherit; font-weight: 600; border: 0; border-radius: 8px; padding: 10px 18px; cursor: pointer; }
+  .primary { background: var(--accent); color: #fff; }
+  .secondary { background: #e8eef9; color: var(--accent); }
+  .danger { background: #fdecea; color: var(--bad); }
+  select { font: inherit; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; flex: 1; min-width: 0; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+
+  /* Result */
+  .decision { display: flex; gap: 16px; align-items: center; padding: 14px 16px; border-radius: 10px;
+              background: #f3f7ff; border: 1px solid #d6e2f8; margin-bottom: 16px; flex-wrap: wrap; }
+  .decision .lbl { font-size: 13px; color: var(--muted); }
+  .decision .cls { font-size: 24px; font-weight: 700; }
+  .decision .vi { font-size: 14px; color: var(--muted); }
+  .decision .conf { margin-left: auto; text-align: right; }
+  .decision .conf b { font-size: 26px; }
+  .note { font-size: 13px; padding: 8px 12px; border-radius: 8px; margin-bottom: 14px; }
+  .note.warn { background: #fef6e7; color: var(--warn); }
+  .note.err { background: #fdecea; color: var(--bad); }
+  .bars { display: grid; gap: 7px; }
+  .bar { display: grid; grid-template-columns: 210px 1fr 62px; gap: 10px; align-items: center; font-size: 14px; }
+  .bar .name small { color: var(--muted); }
+  .track { background: #eef1f5; border-radius: 6px; height: 16px; overflow: hidden; }
+  .fill { height: 100%; border-radius: 6px; transition: width .5s; }
+  .bar .pct { text-align: right; font-variant-numeric: tabular-nums; }
+  .bar.top .name { font-weight: 700; }
+  @media (max-width: 600px) { .bar { grid-template-columns: 130px 1fr 52px; font-size: 12px; } }
+  .meta { font-size: 13px; color: var(--muted); margin-top: 12px; }
+
+  /* Compare */
+  .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .scard { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; border-top: 4px solid; }
+  .scard .h { font-size: 13px; color: var(--muted); }
+  .scard .p { font-size: 18px; font-weight: 700; margin-top: 2px; }
+  .scard .c { font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+  th { font-size: 13px; color: var(--muted); font-weight: 600; background: #fafbfc; }
+  td.num { font-variant-numeric: tabular-nums; }
+  .cell { display: flex; align-items: center; gap: 8px; }
+  .mini { flex: 1; min-width: 50px; height: 8px; background: #eef1f5; border-radius: 4px; overflow: hidden; }
+  .mini span { display: block; height: 100%; }
+  .cell .v { width: 52px; text-align: right; font-variant-numeric: tabular-nums; }
+  td.best { font-weight: 700; background: #f6f9ff; }
+  .scroll { overflow-x: auto; }
+  h3 { font-size: 15px; margin: 22px 0 10px; }
+  .legend { display: flex; gap: 16px; font-size: 13px; color: var(--muted); margin-bottom: 8px; flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .hidden { display: none !important; }
+  .spin { display: inline-block; width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent;
+          border-radius: 50%; animation: s .7s linear infinite; vertical-align: -2px; margin-right: 6px; }
+  @keyframes s { to { transform: rotate(360deg); } }
+  footer { text-align: center; font-size: 12px; color: var(--muted); padding-bottom: 24px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>Phân loại ảnh vệ tinh EuroSAT</h1>
+    <p>Demo 3 mô hình: k-NN (HSV + HOG) · Random Forest (HSV + HOG) · YOLO26n-cls</p>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="grid2">
+    <!-- 1. Ảnh -->
+    <section class="card">
+      <h2><span class="step">1</span>Chọn ảnh từ máy</h2>
+      <label class="drop" id="drop">
+        <input type="file" id="file" accept="image/*">
+        <div id="dropHint" class="hint">Bấm để chọn ảnh, hoặc kéo thả ảnh vào đây<br><small>.jpg .png .webp .bmp .tif</small></div>
+        <div id="previews" class="previews hidden">
+          <figure><img id="imgOrig" alt=""><figcaption id="origCap">Ảnh gốc</figcaption></figure>
+          <figure id="fig64" class="hidden"><img id="img64" alt=""><figcaption>Ảnh mô hình nhìn thấy (64×64)</figcaption></figure>
+        </div>
+      </label>
+      <div class="btns">
+        <button class="secondary" id="btnPick" type="button">📂 Mở thư mục chọn ảnh</button>
+        <button class="danger" id="btnClear" type="button" disabled>✕ Xóa ảnh</button>
+      </div>
+      <label class="opt"><input type="checkbox" id="crop" checked>
+        Cắt vuông ở giữa trước khi thu nhỏ về 64×64 (nên bật với ảnh không vuông)</label>
+      <label class="opt">Chuẩn hóa màu:
+        <select id="norm">
+          <option value="none">Không (ảnh EuroSAT)</option>
+          <option value="s2">Ảnh Sentinel-2 cloudless (s2maps.eu)</option>
+          <option value="image">Theo từng ảnh (Google Maps, ảnh chụp màn hình)</option>
+        </select></label>
+    </section>
+
+    <!-- 2. Mô hình -->
+    <section class="card">
+      <h2><span class="step">2</span>Chọn mô hình dự đoán</h2>
+      <div class="models" id="models"><div class="hint">Đang tải thông tin mô hình…</div></div>
+      <div class="btns">
+        <button class="primary" id="btnPredict" disabled>Dự đoán</button>
+        <button class="secondary" id="btnCompare" disabled>So sánh cả 3 mô hình</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- Kết quả 1 mô hình -->
+  <section class="card hidden" id="resultCard">
+    <h2>Kết quả dự đoán – <span id="resModel"></span></h2>
+    <div id="resBody"></div>
+  </section>
+
+  <!-- So sánh -->
+  <section class="card" id="compareCard">
+    <h2><span class="step">3</span>So sánh 3 mô hình</h2>
+    <div id="cmpBody" class="hint" style="color:var(--muted);font-size:14px">
+      Chọn ảnh rồi bấm <b>So sánh cả 3 mô hình</b> để xem dự đoán của k-NN, Random Forest và YOLO trên cùng một ảnh.
+    </div>
+  </section>
+</main>
+<footer>Đồ án Nhập môn Computer Vision · EuroSAT RGB · 10 lớp</footer>
+
+<script>
+const COLORS = { knn: "var(--knn)", rf: "var(--rf)", yolo: "var(--yolo)" };
+let INFO = null, selected = null, file = null;
+
+const $ = (id) => document.getElementById(id);
+const pct = (p, d = 1) => (p * 100).toFixed(d) + "%";
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const vi = (c) => (INFO && INFO.classes_vi[c]) || c;
+
+async function loadInfo() {
+  try {
+    INFO = await (await fetch("/api/info")).json();
+  } catch (e) {
+    $("models").innerHTML = '<div class="note err">Không kết nối được server.</div>';
+    return;
+  }
+  const ready = INFO.models.filter((m) => m.ready);
+  selected = (ready.find((m) => m.key === "rf") || ready[0] || {}).key || null;
+  $("models").innerHTML = INFO.models.map((m) => `
+    <label class="mopt ${m.ready ? "" : "off"} ${m.key === selected ? "sel" : ""}" data-key="${m.key}"
+           title="${m.ready ? "" : esc(m.error || "")}">
+      <input type="radio" name="model" value="${m.key}" ${m.ready ? "" : "disabled"} ${m.key === selected ? "checked" : ""}>
+      <span class="dot" style="background:${COLORS[m.key]}"></span>
+      <div><div class="t">${esc(m.name)}</div><div class="d">${esc(m.desc)} · test acc ${m.metrics.accuracy.toFixed(2)}%</div>
+        ${m.ready ? "" : `<div class="d" style="color:var(--bad)">${esc(m.error || "")}</div>`}</div>
+      <span class="badge ${m.ready ? "ok" : "no"}">${m.ready ? "Sẵn sàng" : "Chưa có"}</span>
+    </label>`).join("");
+  document.querySelectorAll(".mopt:not(.off)").forEach((el) => el.addEventListener("click", () => {
+    selected = el.dataset.key;
+    document.querySelectorAll(".mopt").forEach((x) => x.classList.toggle("sel", x === el));
+  }));
+  updateButtons();
+}
+
+
+function updateButtons() {
+  const anyReady = INFO && INFO.models.some((m) => m.ready);
+  $("btnPredict").disabled = !(file && selected);
+  $("btnCompare").disabled = !(file && anyReady);
+  $("btnClear").disabled = !file;
+}
+
+const CMP_HINT = $("cmpBody").innerHTML;
+function resetResults() {
+  $("fig64").classList.add("hidden");
+  $("resultCard").classList.add("hidden");
+  $("cmpBody").className = "hint";
+  $("cmpBody").style = "color:var(--muted);font-size:14px";
+  $("cmpBody").innerHTML = CMP_HINT;
+}
+function clearFile() {
+  file = null;
+  $("file").value = "";               // cho phép chọn lại đúng ảnh vừa xóa
+  $("imgOrig").removeAttribute("src");
+  $("previews").classList.add("hidden");
+  $("dropHint").classList.remove("hidden");
+  resetResults();
+  updateButtons();
+}
+$("btnPick").addEventListener("click", () => $("file").click());
+$("btnClear").addEventListener("click", clearFile);
+
+function setFile(f) {
+  if (!f || !f.type.startsWith("image/") && !/\.(tif|tiff|bmp|webp)$/i.test(f.name)) return;
+  file = f;
+  const url = URL.createObjectURL(f);
+  $("imgOrig").src = url;
+  $("imgOrig").onload = () => { $("origCap").textContent = `Ảnh gốc · ${$("imgOrig").naturalWidth}×${$("imgOrig").naturalHeight}`; };
+  $("dropHint").classList.add("hidden");
+  $("previews").classList.remove("hidden");
+  resetResults();
+  updateButtons();
+}
+
+$("file").addEventListener("change", (e) => setFile(e.target.files[0]));
+const drop = $("drop");
+["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("drag"); }));
+["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("drag"); }));
+drop.addEventListener("drop", (e) => setFile(e.dataTransfer.files[0]));
+
+async function callApi(model) {
+  const fd = new FormData();
+  fd.append("image", file);
+  fd.append("model", model);
+  fd.append("crop", $("crop").checked ? "1" : "0");
+  fd.append("norm", $("norm").value);
+  const sent = file;
+  const res = await fetch("/api/predict", { method: "POST", body: fd });
+  const data = await res.json();
+  if (sent !== file) return null;     // ảnh đã bị xóa/đổi trong lúc chờ -> bỏ kết quả cũ
+  if (!res.ok) throw new Error(data.error || "Lỗi server");
+  $("img64").src = data.input.preview64;
+  $("fig64").classList.remove("hidden");
+  return data;
+}
+
+function busy(btn, on, text) {
+  btn.disabled = on;
+  btn.innerHTML = on ? `<span class="spin"></span>Đang chạy…` : text;
+}
+
+function barsHtml(probs, color) {
+  const sorted = Object.entries(probs).sort((a, b) => b[1] - a[1]);
+  return `<div class="bars">${sorted.map(([c, p], i) => `
+    <div class="bar ${i === 0 ? "top" : ""}">
+      <div class="name">${esc(c)}<br><small>${esc(vi(c))}</small></div>
+      <div class="track"><div class="fill" style="width:${(p * 100).toFixed(2)}%;background:${i === 0 ? color : "#aab4c3"}"></div></div>
+      <div class="pct">${pct(p)}</div>
+    </div>`).join("")}</div>`;
+}
+
+function lowConfNote(conf) {
+  if (conf >= 0.5) return "";
+  return `<div class="note warn">Độ tin cậy thấp (&lt; 50%): mô hình phân vân giữa nhiều lớp. Ảnh có thể khác nhiều so với ảnh EuroSAT
+    (độ phân giải, góc chụp, màu sắc), nên hãy xem thêm lớp xếp thứ 2–3.</div>`;
+}
+
+$("btnPredict").addEventListener("click", async () => {
+  const btn = $("btnPredict");
+  busy(btn, true);
+  try {
+    const data = await callApi(selected);
+    if (!data) return;
+    const r = data.results[0];
+    if (!r) throw new Error(Object.values(data.skipped)[0] || "Mô hình không chạy được");
+    $("resModel").textContent = r.name;
+    $("resBody").innerHTML = `
+      <div class="decision" style="border-left:5px solid ${COLORS[r.key]}">
+        <div><div class="lbl">Mô hình quyết định ảnh thuộc lớp</div>
+          <div class="cls">${esc(r.pred)}</div><div class="vi">${esc(r.pred_vi)}</div></div>
+        <div class="conf"><div class="lbl">Xác suất</div><b>${pct(r.confidence)}</b></div>
+      </div>
+      ${lowConfNote(r.confidence)}
+      ${barsHtml(r.probs, COLORS[r.key])}
+      <div class="meta">Thời gian dự đoán trên máy này: ${r.time_ms.toFixed(1)} ms (gồm trích đặc trưng)</div>`;
+    $("resultCard").classList.remove("hidden");
+    $("resultCard").scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch (e) {
+    $("resModel").textContent = "lỗi";
+    $("resBody").innerHTML = `<div class="note err">${esc(e.message)}</div>`;
+    $("resultCard").classList.remove("hidden");
+  } finally {
+    busy(btn, false, "Dự đoán");
+    updateButtons();
+  }
+});
+
+$("btnCompare").addEventListener("click", async () => {
+  const btn = $("btnCompare");
+  busy(btn, true);
+  try {
+    const data = await callApi("all");
+    if (!data) return;
+    renderCompare(data);
+    $("compareCard").scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch (e) {
+    $("cmpBody").innerHTML = `<div class="note err">${esc(e.message)}</div>`;
+  } finally {
+    busy(btn, false, "So sánh cả 3 mô hình");
+    updateButtons();
+  }
+});
+
+function renderCompare(data) {
+  const R = data.results;
+  const skipped = Object.entries(data.skipped || {});
+  const cols = R.map((r) => ({ key: r.key, name: r.name, probs: r.probs }));
+  const bestOf = Object.fromEntries(cols.map((c) => [c.key, Object.entries(c.probs).sort((a, b) => b[1] - a[1])[0][0]]));
+  const order = INFO.classes;
+
+  $("cmpBody").className = "";
+  $("cmpBody").style = "";
+  $("cmpBody").innerHTML = `
+    ${skipped.length ? `<div class="note warn">Bỏ qua: ${skipped.map(([k, m]) => `${esc(k)} (${esc(m)})`).join("; ")}</div>` : ""}
+    <div class="summary">${R.map((r) => `
+      <div class="scard" style="border-top-color:${COLORS[r.key]}">
+        <div class="h">${esc(r.name)}</div>
+        <div class="p">${esc(r.pred)}</div>
+        <div class="c">${esc(r.pred_vi)} · <b>${pct(r.confidence)}</b></div>
+        <div class="h" style="margin-top:4px">${r.time_ms.toFixed(1)} ms</div>
+      </div>`).join("")}</div>
+    <div class="legend">${cols.map((c) => `<span><i class="dot" style="background:${COLORS[c.key]}"></i>${esc(c.name)}</span>`).join("")}
+      <span>· Ô đậm = lớp cao nhất của mô hình đó</span></div>
+    <div class="scroll"><table>
+      <tr><th>Lớp</th>${cols.map((c) => `<th>${esc(c.name)}</th>`).join("")}</tr>
+      ${order.map((cls) => `<tr><td>${esc(cls)}<br><small style="color:var(--muted)">${esc(vi(cls))}</small></td>
+        ${cols.map((c) => `<td class="${bestOf[c.key] === cls ? "best" : ""}"><div class="cell">
+          <div class="mini"><span style="width:${(c.probs[cls] * 100).toFixed(2)}%;background:${COLORS[c.key]}"></span></div>
+          <span class="v">${pct(c.probs[cls])}</span></div></td>`).join("")}</tr>`).join("")}
+    </table></div>`;
+}
+
+loadInfo();
+</script>
+</body>
+</html>
